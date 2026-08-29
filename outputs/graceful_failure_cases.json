@@ -1,0 +1,40 @@
+{
+  "sampled_transactions": 6000,
+  "sampling": "systematic, every 6th row across the test window",
+  "full_test_set": {
+    "n": 36000,
+    "case_a_count": 5221,
+    "case_b_count": 13,
+    "case_b_fraud_value_inr": 93093.988,
+    "detector_missed_fraud_total": 186
+  },
+  "case_a_detector_would_wrongly_block": [
+    3071006,
+    3071042,
+    3071054,
+    3071096,
+    3071120,
+    3071144,
+    3071162,
+    3071252,
+    3071270,
+    3071324,
+    3071336,
+    3071408,
+    3071522,
+    3071540,
+    3071546,
+    3071582,
+    3071606,
+    3071624,
+    3071672,
+    3071750
+  ],
+  "case_b_detector_would_wrongly_allow": [
+    3093800,
+    3095504
+  ],
+  "case_a_count": 888,
+  "case_b_count": 2,
+  "case_b_fraud_value_inr": 7351.69
+}
