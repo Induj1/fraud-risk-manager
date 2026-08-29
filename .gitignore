@@ -6,7 +6,7 @@ data/synthetic/*.csv
 data/ieee/*.csv
 models/*.joblib
 models/*.json
-outputs/*.png
+# charts are committed: the README and dashboard embed them
 outputs/audit_log.jsonl
 dashboard/node_modules/
 dashboard/.next/

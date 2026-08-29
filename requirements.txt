@@ -1,0 +1,29 @@
+# Fraud Risk Manager - Track 02 (AI Risk Manager)
+# Python 3.10+  (developed and verified on 3.14)
+
+# data / numerics
+numpy>=1.26
+pandas>=2.0
+scipy>=1.11
+
+# models
+xgboost>=2.0
+scikit-learn>=1.3
+
+# explainability
+shap>=0.44
+
+# persistence
+joblib>=1.3
+
+# charts
+matplotlib>=3.7
+
+# API
+fastapi>=0.110
+uvicorn[standard]>=0.27
+pydantic>=2.6
+
+# optional: only needed if you enable the LLM rephrasing hook in src/explain.py,
+# which is DISABLED by default. The deterministic narrator needs nothing.
+# anthropic>=0.40

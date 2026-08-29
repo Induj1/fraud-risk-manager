@@ -171,7 +171,14 @@ def main() -> None:
     X_train = fe.fill_for_sklearn(fe.transform(train_df))
     X_test = fe.fill_for_sklearn(fe.transform(test_df))
 
-    ver = Verifier(detector_threshold=threshold).fit(X_train)
+    # Instantiate via the PACKAGE module, not the local class object. Running
+    # this file as `python -m src.verifier` makes __name__ == "__main__", so a
+    # locally-constructed Verifier pickles as `__main__.Verifier` and then
+    # fails to load anywhere else (the API hit exactly this). Importing the
+    # module by name gives the class its real `src.verifier.Verifier` identity.
+    import importlib
+    VerifierCls = importlib.import_module("src.verifier").Verifier
+    ver = VerifierCls(detector_threshold=threshold).fit(X_train)
     print(f"  fitted on {len(X_train):,} training rows, {X_train.shape[1]} features, "
           f"WITHOUT labels")
     print(f"  contamination={config.ISOLATION_FOREST_CONTAMINATION} | "
