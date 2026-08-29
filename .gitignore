@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+data/synthetic/*.csv
+data/ieee/*.csv
+models/*.joblib
+models/*.json
+outputs/*.png
+outputs/audit_log.jsonl
+dashboard/node_modules/
+dashboard/.next/
+.DS_Store
