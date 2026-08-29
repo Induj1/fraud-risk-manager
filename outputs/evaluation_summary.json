@@ -1,0 +1,183 @@
+{
+  "dataset": {
+    "source": "C:\\Users\\induj\\Downloads\\razorpay\\fraud-risk-manager\\data\\synthetic",
+    "n_total": 120000,
+    "n_train": 84000,
+    "n_test": 36000,
+    "test_fraud_rate": 0.03736111111111111,
+    "test_fraud_exposure_inr": 11378065.809999999
+  },
+  "split": {
+    "method": "temporal",
+    "train_fraction": 0.7,
+    "split_transaction_dt": 11102638,
+    "n_train": 84000,
+    "n_valid": 12600,
+    "n_test": 36000,
+    "train_fraud_rate": 0.03464285714285714,
+    "valid_fraud_rate": 0.0419047619047619,
+    "test_fraud_rate": 0.03736111111111111
+  },
+  "cost_model": {
+    "false_negative": "full transaction amount",
+    "false_positive_inr": 150.0
+  },
+  "detector": {
+    "roc_auc": 0.9250362495099063,
+    "pr_auc": 0.4922799725428451,
+    "threshold": 0.16858395989974936,
+    "precision": 0.16533523537803138,
+    "recall": 0.8617100371747212,
+    "f1": 0.27743865948533813,
+    "block_rate": 0.1947222222222222,
+    "total_cost_inr": 1728611.312
+  },
+  "comparison_inr": {
+    "approve_everything": 11378065.809999999,
+    "block_everything": 5198250.0,
+    "naive_p95_baseline": 4189509.489,
+    "detector_f1_optimal": 4943555.6899999995,
+    "detector_cost_optimal": 1728611.312,
+    "savings_vs_baseline": 2460898.177,
+    "savings_vs_baseline_pct": 58.73952985334795,
+    "f1_choice_would_cost_extra": 3214944.3779999996
+  },
+  "verifier_gate": {
+    "detector_threshold": 0.16858395989974936,
+    "contamination": 0.05,
+    "anomaly_quantile": 0.95,
+    "detector_verifier_correlation": 0.3418474921142077,
+    "base_fraud_rate": 0.03736111111111111,
+    "buckets": {
+      "AUTO_BLOCK": {
+        "count": 970,
+        "share": 0.026944444444444444,
+        "fraud_rate": 0.35051546391752575,
+        "lift": 9.381826543517418,
+        "fraud_value_inr": 3787299.0919999997
+      },
+      "ESCALATE_TO_REVIEW": {
+        "count": 6707,
+        "share": 0.18630555555555556,
+        "fraud_rate": 0.12404950052184285,
+        "lift": 3.32028402883743,
+        "fraud_value_inr": 6832899.393999999
+      },
+      "AUTO_ALLOW": {
+        "count": 28323,
+        "share": 0.78675,
+        "fraud_rate": 0.0061081100165942875,
+        "lift": 0.16348844654081365,
+        "fraud_value_inr": 757867.324
+      }
+    },
+    "detector_alone_block_count": 7010,
+    "gated_block_count": 970,
+    "downgraded_to_review": 6040,
+    "downgraded_legit": 5221,
+    "downgraded_fraud": 819
+  },
+  "robustness": {
+    "n_sample": 4000,
+    "sweep": [
+      {
+        "perturbation_pct": 0.5,
+        "binary_flip_rate": 0.00225,
+        "action_flip_rate": 0.009,
+        "mean_abs_score_change": 0.0007821818580850959,
+        "max_abs_score_change": 0.04978039860725403
+      },
+      {
+        "perturbation_pct": 1.0,
+        "binary_flip_rate": 0.002,
+        "action_flip_rate": 0.00825,
+        "mean_abs_score_change": 0.0007916635368019342,
+        "max_abs_score_change": 0.035828083753585815
+      },
+      {
+        "perturbation_pct": 2.0,
+        "binary_flip_rate": 0.00175,
+        "action_flip_rate": 0.0075,
+        "mean_abs_score_change": 0.0007591601461172104,
+        "max_abs_score_change": 0.05183321237564087
+      },
+      {
+        "perturbation_pct": 5.0,
+        "binary_flip_rate": 0.002,
+        "action_flip_rate": 0.0075,
+        "mean_abs_score_change": 0.0009591695270501077,
+        "max_abs_score_change": 0.05012133717536926
+      }
+    ]
+  },
+  "fp_cost_sensitivity": [
+    {
+      "fp_cost": 25.0,
+      "threshold": 0.036240307974874375,
+      "block_rate": 0.4572777777777778,
+      "recall": 0.971003717472119,
+      "precision": 0.07933422427408578,
+      "total_cost_inr": 516497.122
+    },
+    {
+      "fp_cost": 50.0,
+      "threshold": 0.06285862389447237,
+      "block_rate": 0.35175,
+      "recall": 0.9479553903345725,
+      "precision": 0.10068704098554845,
+      "total_cost_inr": 862537.739
+    },
+    {
+      "fp_cost": 100.0,
+      "threshold": 0.13547991844221113,
+      "block_rate": 0.2261388888888889,
+      "recall": 0.8884758364312267,
+      "precision": 0.14678786389878393,
+      "total_cost_inr": 1372740.8709999998
+    },
+    {
+      "fp_cost": 150.0,
+      "threshold": 0.16102536723618088,
+      "block_rate": 0.201,
+      "recall": 0.866914498141264,
+      "precision": 0.16113875069098949,
+      "total_cost_inr": 1694133.135
+    },
+    {
+      "fp_cost": 300.0,
+      "threshold": 0.26618159276381886,
+      "block_rate": 0.13569444444444445,
+      "recall": 0.7962825278810409,
+      "precision": 0.21924257932446264,
+      "total_cost_inr": 2427261.895
+    },
+    {
+      "fp_cost": 600.0,
+      "threshold": 0.3042855687437186,
+      "block_rate": 0.12061111111111111,
+      "recall": 0.7650557620817844,
+      "precision": 0.23698756333486873,
+      "total_cost_inr": 3520559.109
+    },
+    {
+      "fp_cost": 1200.0,
+      "threshold": 0.4573718592964824,
+      "block_rate": 0.07811111111111112,
+      "recall": 0.6691449814126395,
+      "precision": 0.3200568990042674,
+      "total_cost_inr": 4753380.263
+    }
+  ],
+  "leakage_demo": {
+    "temporal": {
+      "roc_auc": 0.9259396633518179,
+      "pr_auc": 0.4953558904745161
+    },
+    "random": {
+      "roc_auc": 0.9316491936051744,
+      "pr_auc": 0.5258385295511986
+    },
+    "pr_auc_inflation": 0.030482639076682472,
+    "roc_auc_inflation": 0.005709530253356521
+  }
+}
