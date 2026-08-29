@@ -1,0 +1,80 @@
+"""
+Central configuration for the Fraud Risk Manager.
+
+SWAPPING SYNTHETIC -> REAL IEEE-CIS DATA IS A ONE-LINE CHANGE:
+set DATA_DIR to the folder holding the real train_transaction.csv and
+train_identity.csv (and set AMOUNT_TO_INR, since IEEE-CIS amounts are USD).
+Nothing else in the codebase needs to change - column names are
+Kaggle-compatible throughout and the feature layer selects columns by name.
+"""
+from __future__ import annotations
+
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# --------------------------------------------------------------------- data
+# >>> THE ONE LINE TO CHANGE <<<
+# Synthetic:  os.path.join(ROOT, "data", "synthetic")
+# Real Kaggle IEEE-CIS: os.path.join(ROOT, "data", "ieee")
+DATA_DIR = os.environ.get("FRM_DATA_DIR", os.path.join(ROOT, "data", "synthetic"))
+
+TRANSACTION_FILE = "train_transaction.csv"
+IDENTITY_FILE = "train_identity.csv"
+
+# The synthetic generator emits INR directly, so 1.0.
+# For the real IEEE-CIS data (USD amounts), set this to a USD->INR rate
+# (e.g. 85.0) so the rupee cost model below stays meaningful.
+AMOUNT_TO_INR = float(os.environ.get("FRM_AMOUNT_TO_INR", "1.0"))
+
+MODELS_DIR = os.path.join(ROOT, "models")
+OUTPUTS_DIR = os.path.join(ROOT, "outputs")
+AUDIT_LOG_PATH = os.path.join(OUTPUTS_DIR, "audit_log.jsonl")
+
+# ------------------------------------------------------------------- split
+# TEMPORAL split, never random. See EVALUATION_METHODOLOGY.md.
+TRAIN_FRACTION = 0.70          # earliest 70% by TransactionDT -> train
+RANDOM_SEED = 42
+
+# --------------------------------------------------------------- cost model
+# A false negative costs the FULL transaction amount (the money is gone).
+# A false positive costs a flat customer-friction charge: a declined good
+# customer means support contact, retry, and some churn risk.
+FALSE_POSITIVE_COST_INR = float(os.environ.get("FRM_FP_COST", "150.0"))
+
+# An escalation is not free either: a human analyst reviews it. This is only
+# used for reporting the operational cost of the escalation band; the
+# threshold sweep itself is run on the detector alone (see train_detector.py).
+MANUAL_REVIEW_COST_INR = float(os.environ.get("FRM_REVIEW_COST", "40.0"))
+
+# Naive baseline to beat: block every transaction above this amount quantile.
+BASELINE_AMOUNT_QUANTILE = 0.95
+
+# ------------------------------------------------- verifier / agreement gate
+# The Isolation Forest is trained WITHOUT labels. Its contamination parameter
+# is set near the expected anomaly rate, not the fraud rate - anomalous and
+# fraudulent are different things, which is exactly why it is an independent
+# second opinion rather than a second fraud model.
+ISOLATION_FOREST_CONTAMINATION = 0.05
+ISOLATION_FOREST_ESTIMATORS = 200
+ISOLATION_FOREST_MAX_SAMPLES = 256
+
+# The verifier's "high risk" cut is the anomaly-score quantile (on TRAIN) above
+# which a transaction is considered anomalous. Calibrated in verifier.py.
+VERIFIER_ANOMALY_QUANTILE = 0.95
+
+# ------------------------------------------------------------ explainability
+SHAP_TOP_K = 3                 # top-K contributing features per explanation
+SHAP_BACKGROUND_SAMPLE = 500   # rows used to seed the TreeExplainer
+
+# -------------------------------------------------------------- model files
+DETECTOR_PATH = os.path.join(MODELS_DIR, "detector_xgb.joblib")
+VERIFIER_PATH = os.path.join(MODELS_DIR, "verifier_iforest.joblib")
+FEATURES_PATH = os.path.join(MODELS_DIR, "feature_engineer.joblib")
+DETECTOR_REPORT_PATH = os.path.join(MODELS_DIR, "detector_report.json")
+VERIFIER_REPORT_PATH = os.path.join(MODELS_DIR, "verifier_report.json")
+
+
+def ensure_dirs() -> None:
+    os.makedirs(MODELS_DIR, exist_ok=True)
+    os.makedirs(OUTPUTS_DIR, exist_ok=True)
