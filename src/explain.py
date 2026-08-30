@@ -335,10 +335,16 @@ def _validate_polish(text: str, contribs: list[Contribution]) -> bool:
     """
     allowed = {c.plain_name.lower() for c in contribs}
     allowed |= {c.feature.lower() for c in contribs}
-    mentioned = {n.lower() for n in FEATURE_GLOSSARY}
-    for name in mentioned:
-        plain = FEATURE_GLOSSARY[name][0].lower()
-        if plain in text.lower() and plain not in allowed:
+    lowered = text.lower()
+    # Iterate items() directly. An earlier version lowercased the KEYS and then
+    # looked them up, which raised KeyError on every capitalised feature name
+    # ("TransactionAmt", "ProductCD_enc", ...). Because this guard is called
+    # outside llm_polish's try/except, that turned the safety check into a
+    # crash — the guard would have taken down the request it was meant to
+    # protect. Caught by tests/test_audit_and_explain.py.
+    for plain, _direction in FEATURE_GLOSSARY.values():
+        p = plain.lower()
+        if p in lowered and p not in allowed:
             return False
     return True
 
