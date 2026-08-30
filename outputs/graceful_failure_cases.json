@@ -1,40 +1,41 @@
 {
-  "sampled_transactions": 6000,
-  "sampling": "systematic, every 6th row across the test window",
+  "sampled_transactions": 6110,
+  "sampling": "systematic, every 29th row across the test window",
   "full_test_set": {
-    "n": 36000,
-    "case_a_count": 5221,
-    "case_b_count": 13,
-    "case_b_fraud_value_inr": 93093.988,
-    "detector_missed_fraud_total": 186
+    "n": 177162,
+    "case_a_count": 16763,
+    "case_b_count": 182,
+    "case_b_fraud_value_inr": 1351555.25,
+    "detector_missed_fraud_total": 1772
   },
   "case_a_detector_would_wrongly_block": [
-    3071006,
-    3071042,
-    3071054,
-    3071096,
-    3071120,
-    3071144,
-    3071162,
-    3071252,
-    3071270,
-    3071324,
-    3071336,
-    3071408,
-    3071522,
-    3071540,
-    3071546,
-    3071582,
-    3071606,
-    3071624,
-    3071672,
-    3071750
+    3400842,
+    3401248,
+    3401364,
+    3401770,
+    3402408,
+    3402785,
+    3403278,
+    3403800,
+    3404670,
+    3404728,
+    3405047,
+    3405105,
+    3405134,
+    3405366,
+    3406323,
+    3406468,
+    3406729,
+    3407048,
+    3407222,
+    3407309
   ],
   "case_b_detector_would_wrongly_allow": [
-    3093800,
-    3095504
+    3542855,
+    3543899,
+    3571043
   ],
-  "case_a_count": 888,
-  "case_b_count": 2,
-  "case_b_fraud_value_inr": 7351.69
+  "case_a_count": 551,
+  "case_b_count": 3,
+  "case_b_fraud_value_inr": 15843.83
 }

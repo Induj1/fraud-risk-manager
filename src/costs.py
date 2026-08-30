@@ -116,6 +116,29 @@ def best_by_cost(breakdowns: list[CostBreakdown]) -> CostBreakdown:
     return min(breakdowns, key=lambda b: (b.total_cost_inr, -b.threshold))
 
 
+def best_by_cost_within_capacity(
+    breakdowns: list[CostBreakdown],
+    max_flag_rate: float | None = None,
+) -> CostBreakdown:
+    """
+    Cheapest threshold that flags no more than `max_flag_rate` of traffic.
+
+    This is the deployed objective. Pure cost minimisation ignores that every
+    flagged transaction consumes either a customer's patience or an analyst's
+    time, and on real data it happily flags half the book. Constraining the
+    flag rate turns the model output into a policy a team can actually run.
+
+    If no threshold satisfies the budget (possible with a pathological cost
+    model), the most conservative available threshold is returned rather than
+    silently exceeding the constraint.
+    """
+    cap = config.MAX_FLAG_RATE if max_flag_rate is None else max_flag_rate
+    feasible = [b for b in breakdowns if b.block_rate <= cap]
+    if not feasible:
+        return min(breakdowns, key=lambda b: b.block_rate)
+    return min(feasible, key=lambda b: (b.total_cost_inr, -b.threshold))
+
+
 def best_by_f1(breakdowns: list[CostBreakdown]) -> CostBreakdown:
     """F1-optimal threshold - reported ONLY to show what it would have cost."""
     return max(breakdowns, key=lambda b: (b.f1, -b.threshold))

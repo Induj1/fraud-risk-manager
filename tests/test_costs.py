@@ -184,3 +184,57 @@ def test_inr_uses_indian_digit_grouping(value, expected):
 
 def test_inr_handles_negatives():
     assert costs.inr(-1500).startswith("-Rs 1,500")
+
+
+# ------------------------------------------------- operational capacity limit
+
+def test_capacity_cap_is_respected():
+    """The deployed threshold must never flag more than the budget allows."""
+    rng = np.random.default_rng(3)
+    n = 2000
+    y = (rng.random(n) < 0.05).astype(int)
+    scores = np.clip(rng.normal(0.3, 0.25, n) + y * 0.3, 0, 1)
+    amounts = rng.uniform(100, 50_000, n)
+
+    sweep = costs.sweep_thresholds(y, scores, amounts)
+    for cap in (0.05, 0.10, 0.25):
+        best = costs.best_by_cost_within_capacity(sweep, max_flag_rate=cap)
+        assert best.block_rate <= cap + 1e-9, f"cap {cap} violated: {best.block_rate}"
+
+
+def test_capacity_cap_picks_the_cheapest_feasible_option():
+    rng = np.random.default_rng(4)
+    n = 1500
+    y = (rng.random(n) < 0.05).astype(int)
+    scores = np.clip(rng.normal(0.3, 0.25, n) + y * 0.3, 0, 1)
+    amounts = rng.uniform(100, 50_000, n)
+
+    sweep = costs.sweep_thresholds(y, scores, amounts)
+    cap = 0.10
+    best = costs.best_by_cost_within_capacity(sweep, max_flag_rate=cap)
+    feasible = [b.total_cost_inr for b in sweep if b.block_rate <= cap]
+    assert best.total_cost_inr == min(feasible)
+
+
+def test_capacity_cap_never_beats_the_unconstrained_optimum_on_cost():
+    """A constraint can only ever cost more. That price is what we report."""
+    rng = np.random.default_rng(5)
+    n = 1500
+    y = (rng.random(n) < 0.05).astype(int)
+    scores = np.clip(rng.normal(0.3, 0.25, n) + y * 0.3, 0, 1)
+    amounts = rng.uniform(100, 50_000, n)
+
+    sweep = costs.sweep_thresholds(y, scores, amounts)
+    capped = costs.best_by_cost_within_capacity(sweep, max_flag_rate=0.05)
+    free = costs.best_by_cost(sweep)
+    assert capped.total_cost_inr >= free.total_cost_inr
+
+
+def test_impossible_cap_returns_the_most_conservative_threshold():
+    """With a cap nothing satisfies, never silently exceed it."""
+    y = np.array([0, 1, 0, 1])
+    scores = np.array([0.9, 0.9, 0.9, 0.9])       # everything flags together
+    amounts = np.full(4, 1000.0)
+    sweep = costs.sweep_thresholds(y, scores, amounts)
+    best = costs.best_by_cost_within_capacity(sweep, max_flag_rate=0.0)
+    assert best.block_rate == min(b.block_rate for b in sweep)

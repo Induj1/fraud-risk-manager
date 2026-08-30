@@ -69,6 +69,21 @@ FALSE_POSITIVE_COST_INR = float(os.environ.get("FRM_FP_COST", "150.0"))
 # threshold sweep itself is run on the detector alone (see train_detector.py).
 MANUAL_REVIEW_COST_INR = float(os.environ.get("FRM_REVIEW_COST", "40.0"))
 
+# ------------------------------------------------- operational capacity limit
+# Unconstrained cost minimisation is operationally naive. Because a false
+# negative costs the full transaction amount and a false positive costs a flat
+# fee, the pure optimum on real IEEE-CIS data flags ~53% of all traffic - which
+# no review team on earth can staff, and which would make the product unusable.
+#
+# So the deployed threshold minimises cost SUBJECT TO a review-capacity budget:
+# at most this share of traffic may be flagged. This is how fraud operations
+# actually run - queue capacity is a hard constraint, not a preference.
+#
+# Both thresholds are reported: the unconstrained optimum is the theoretical
+# cost floor, and the difference between them is the honest price of running a
+# system a human team can actually operate.
+MAX_FLAG_RATE = float(os.environ.get("FRM_MAX_FLAG_RATE", "0.15"))
+
 # Naive baseline to beat: block every transaction above this amount quantile.
 BASELINE_AMOUNT_QUANTILE = 0.95
 

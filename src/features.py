@@ -74,7 +74,10 @@ def load_raw(data_dir: str | None = None) -> pd.DataFrame:
         # releases; normalise to the "id_01" form used by train_identity.csv.
         ident.columns = [c.replace("-", "_") for c in ident.columns]
         df = txn.merge(ident, on="TransactionID", how="left")
-        df["_has_identity"] = df["TransactionID"].isin(ident["TransactionID"]).astype(np.int8)
+        # concat rather than assignment: inserting a column into the freshly
+        # merged 435-column frame triggers a pandas fragmentation copy.
+        has_id = df["TransactionID"].isin(ident["TransactionID"]).astype(np.int8)
+        df = pd.concat([df, has_id.rename("_has_identity")], axis=1)
     else:
         df = txn
         df["_has_identity"] = np.int8(0)
@@ -258,12 +261,22 @@ class FeatureEngineer:
         parts: list[pd.DataFrame] = []
 
         # Numeric passthrough (XGBoost consumes NaN directly).
-        num_present = [c for c in self.numeric_cols if c in df.columns]
-        num = df[num_present].apply(pd.to_numeric, errors="coerce").astype("float32")
+        #
+        # Built column-by-column straight into float32 arrays rather than
+        # `df[cols].apply(pd.to_numeric).astype("float32")`. That one-liner
+        # consolidates every numeric column into a single float64 block before
+        # downcasting: on the real IEEE-CIS schema that is 399 columns x 413k
+        # rows = 1.23 GiB allocated and immediately thrown away, which is
+        # exactly where this OOM'd on the full dataset.
+        n = len(df)
+        num_data: dict[str, np.ndarray] = {}
         for c in self.numeric_cols:
-            if c not in num.columns:
-                num[c] = np.float32(np.nan)     # column absent in this schema
-        parts.append(num[self.numeric_cols])
+            if c in df.columns:
+                num_data[c] = pd.to_numeric(df[c], errors="coerce").to_numpy(
+                    dtype="float32", na_value=np.float32("nan"))
+            else:
+                num_data[c] = np.full(n, np.nan, dtype="float32")
+        parts.append(pd.DataFrame(num_data, index=df.index, columns=self.numeric_cols))
 
         # Ordinal-encoded categoricals.
         cat = pd.DataFrame(index=df.index)

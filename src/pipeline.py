@@ -277,7 +277,13 @@ def main() -> None:
     # Systematic sample ACROSS THE WHOLE TEST PERIOD, not the first N rows.
     # head() would only cover the earliest days of the test window, which
     # under-represents the later (higher fraud rate) part of the drift.
-    stride = 6
+    #
+    # The stride adapts to the dataset so the demo costs about the same
+    # wall-clock time on 36k synthetic rows as on 177k real ones. SHAP is the
+    # expensive stage and the audit log is written per row, so an unbounded
+    # sample would produce a multi-hundred-MB log for no extra insight.
+    target = 6000
+    stride = max(1, len(test_df) // target)
     sample = test_df.iloc[::stride].reset_index(drop=True)
     n = len(sample)
     t0 = time.time()

@@ -113,19 +113,29 @@ def train(train_fraction: float = config.TRAIN_FRACTION, quiet: bool = False) ->
 
     # --------------------------------------------- threshold sweep on VALID
     val_sweep = costs.sweep_thresholds(y_val, p_val, amt_val)
-    chosen = costs.best_by_cost(val_sweep)
+    unconstrained = costs.best_by_cost(val_sweep)
+    chosen = costs.best_by_cost_within_capacity(val_sweep, config.MAX_FLAG_RATE)
     f1_pick_val = costs.best_by_f1(val_sweep)
     threshold = chosen.threshold
+
     print(f"\n  THRESHOLD SWEEP (on validation, {len(val_sweep)} thresholds)")
-    print(f"    cost-optimal     : t={threshold:.4f}  "
-          f"cost {costs.inr(chosen.total_cost_inr)}  "
-          f"P={chosen.precision:.3f} R={chosen.recall:.3f}")
-    print(f"    F1-optimal       : t={f1_pick_val.threshold:.4f}  "
+    print(f"    cost-optimal, unconstrained : t={unconstrained.threshold:.4f}  "
+          f"cost {costs.inr(unconstrained.total_cost_inr)}  "
+          f"flags {unconstrained.block_rate:.1%} of traffic")
+    print(f"    F1-optimal                  : t={f1_pick_val.threshold:.4f}  "
           f"cost {costs.inr(f1_pick_val.total_cost_inr)}  "
-          f"P={f1_pick_val.precision:.3f} R={f1_pick_val.recall:.3f}")
-    print(f"    -> deploying the COST-optimal threshold. Choosing by F1 would "
-          f"cost {costs.inr(f1_pick_val.total_cost_inr - chosen.total_cost_inr)} more"
-          " on validation alone.")
+          f"flags {f1_pick_val.block_rate:.1%}")
+    print(f"    DEPLOYED, capacity-capped   : t={threshold:.4f}  "
+          f"cost {costs.inr(chosen.total_cost_inr)}  "
+          f"flags {chosen.block_rate:.1%}  (cap {config.MAX_FLAG_RATE:.0%})")
+    print(f"      P={chosen.precision:.3f} R={chosen.recall:.3f}")
+    print(f"    -> Choosing by F1 would cost "
+          f"{costs.inr(f1_pick_val.total_cost_inr - chosen.total_cost_inr)} more.")
+    print(f"    -> The capacity cap costs "
+          f"{costs.inr(chosen.total_cost_inr - unconstrained.total_cost_inr)} versus the "
+          f"unconstrained")
+    print(f"       optimum, which would flag {unconstrained.block_rate:.0%} of traffic "
+          f"and is unstaffable.")
 
     # ------------------------------------------- apply that threshold to TEST
     test_at_chosen = costs.cost_at_threshold(y_test, p_test, amt_test, threshold)
@@ -158,7 +168,7 @@ def train(train_fraction: float = config.TRAIN_FRACTION, quiet: bool = False) ->
     print(f"  {'block everything':<34}{'-':>10}{1.0:>9.3f}{'-':>7}{costs.inr(block_all):>18}")
     row(f"NAIVE BASELINE (amt > p95)", baseline)
     row("detector @ F1-optimal (test)", f1_pick_test)
-    row("DETECTOR @ cost-optimal [DEPLOYED]", test_at_chosen)
+    row("DETECTOR @ capacity-capped [DEPLOYED]", test_at_chosen)
     row("detector @ oracle threshold", oracle)
 
     print(f"\n  cost-optimal threshold t = {threshold:.4f}")
@@ -208,6 +218,14 @@ def train(train_fraction: float = config.TRAIN_FRACTION, quiet: bool = False) ->
         "threshold": {
             "deployed": threshold,
             "selected_on": "validation (latest 15% of train, by timestamp)",
+            "selection_rule": (
+                f"minimise total INR cost subject to flag rate <= "
+                f"{config.MAX_FLAG_RATE:.0%} of traffic"
+            ),
+            "max_flag_rate": config.MAX_FLAG_RATE,
+            "validation_capacity_capped": chosen.to_dict(),
+            "validation_cost_optimal_unconstrained": unconstrained.to_dict(),
+            "capacity_cap_cost_inr": chosen.total_cost_inr - unconstrained.total_cost_inr,
             "validation_cost_optimal": chosen.to_dict(),
             "validation_f1_optimal": f1_pick_val.to_dict(),
             "test_oracle_cost_optimal": oracle.to_dict(),
