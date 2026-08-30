@@ -2,6 +2,10 @@
 
 **Razorpay AI Buildathon 2026 — Track 02 (AI Risk Manager)**
 
+[![CI](https://github.com/Induj1/fraud-risk-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/Induj1/fraud-risk-manager/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 A working **detector**, **verifier** and **auto-responder** for card-not-present
 payment fraud, wired into one pipeline and evaluated on the **real IEEE-CIS
 dataset** (590,540 transactions).
