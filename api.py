@@ -164,13 +164,15 @@ def score(txn: Transaction) -> dict:
     """Score one transaction. Writes to the audit log before returning."""
     pipe = _pipeline()
     payload = txn.model_dump(exclude_none=True)
-    if "TransactionID" not in payload:
-        # Synthetic id for ad-hoc scoring, kept out of the dataset id range.
-        payload["TransactionID"] = 900_000_000 + pipe._seq + 1
     if "TransactionDT" not in payload:
         payload["TransactionDT"] = 0
 
     with _LOCK:                      # the pipeline and audit log are not reentrant
+        # The synthetic id is derived INSIDE the lock. Reading pipe._seq outside
+        # it let two concurrent requests derive the same id before either had
+        # incremented the counter.
+        if "TransactionID" not in payload:
+            payload["TransactionID"] = 900_000_000 + pipe._seq + 1
         try:
             return pipe.score_one(payload)
         except Exception as e:

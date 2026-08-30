@@ -11,3 +11,5 @@ outputs/audit_log.jsonl
 dashboard/node_modules/
 dashboard/.next/
 .DS_Store
+dashboard/tsconfig.tsbuildinfo
+dashboard/next-env.d.ts

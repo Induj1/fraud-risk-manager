@@ -124,6 +124,10 @@ class AuditLog:
             out = [r for r in out if r.get("sequence", 0) > since_id]
         return out[-limit:] if limit else out
 
+    def max_sequence(self) -> int:
+        """Highest sequence number already written, or 0 for an empty log."""
+        return max((r.get("sequence", 0) for r in self.read()), default=0)
+
     def verify_chain(self) -> dict:
         """Recompute the chain. Reports the first broken link, if any."""
         records = self.read()
@@ -150,27 +154,60 @@ class FraudRiskPipeline:
         self.threshold = float(self.report["threshold"]["deployed"])
         self.explainer = Explainer(self.detector, self.features.feature_names)
         self.audit = AuditLog(audit_path)
-        self._seq = len(self.audit.read())
+        # Resume from the highest sequence already on disk, NOT the record
+        # count. Those two diverge the moment the log is filtered, truncated,
+        # or written by more than one process, and a count-derived counter then
+        # re-issues a sequence that already exists — which is exactly how a
+        # duplicate sequence appeared in the log during testing.
+        self._seq = self.audit.max_sequence()
 
     # ------------------------------------------------------------- scoring
     def score_frame(self, raw: pd.DataFrame, explain: bool = True,
                     log: bool = True) -> list[dict]:
+        # Per-stage wall-clock timings. These exist so the decision trace shown
+        # to a reviewer is MEASURED rather than illustrative - an explainability
+        # surface that invents its own timestamps is worse than none. They are
+        # observability only: nothing here influences a score or an action.
+        received_at = datetime.now(timezone.utc)
+        t0 = time.perf_counter()
+
         X = self.features.transform(raw)
         X_filled = self.features.fill_for_sklearn(X)
+        t_features = time.perf_counter()
 
         det = self.detector.predict_proba(X)[:, 1]
+        t_detector = time.perf_counter()
+
         decisions = self.verifier.decide(det, X_filled)
         actions = [d.action for d in decisions]
+        t_verifier = time.perf_counter()
 
         explanations = (
             self.explainer.explain_frame(X, actions, detector_scores=det,
                                          threshold=self.threshold)
             if explain else [None] * len(raw)
         )
+        t_explain = time.perf_counter()
+
+        n = max(len(raw), 1)
+        ms = lambda a, b: round((b - a) * 1000.0, 3)          # noqa: E731
+        # For a single transaction (the live API path) these are exact. For a
+        # batch replay they are the batch cost divided by the row count, which
+        # is why the basis is recorded alongside them.
+        timings = {
+            "basis": "exact" if n == 1 else "batch_mean",
+            "batch_size": n,
+            "features_ms": ms(t0, t_features) / n,
+            "detector_ms": ms(t_features, t_detector) / n,
+            "verifier_ms": ms(t_detector, t_verifier) / n,
+            "explain_ms": ms(t_verifier, t_explain) / n,
+            "total_ms": ms(t0, t_explain) / n,
+        }
 
         out = []
         for i in range(len(raw)):
-            rec = self._record(raw.iloc[i], decisions[i], explanations[i])
+            rec = self._record(raw.iloc[i], decisions[i], explanations[i],
+                               received_at=received_at, timings=timings)
             if log:
                 rec = self.audit.append(rec)
             out.append(rec)
@@ -185,12 +222,16 @@ class FraudRiskPipeline:
         return self.score_frame(raw, explain=True, log=log)[0]
 
     # -------------------------------------------------------------- record
-    def _record(self, raw_row: pd.Series, decision, explanation) -> dict:
+    def _record(self, raw_row: pd.Series, decision, explanation,
+                received_at: datetime | None = None,
+                timings: dict | None = None) -> dict:
         self._seq += 1
         amount = float(raw_row.get("TransactionAmt", 0.0) or 0.0) * config.AMOUNT_TO_INR
         rec = {
             "sequence": self._seq,
             "transaction_id": int(raw_row.get("TransactionID", -1)),
+            "received_at": (received_at or datetime.now(timezone.utc)).isoformat(),
+            "stage_timings_ms": timings,
             "decided_at": datetime.now(timezone.utc).isoformat(),
             "transaction_dt": int(raw_row.get("TransactionDT", 0) or 0),
             "amount_inr": round(amount, 2),
