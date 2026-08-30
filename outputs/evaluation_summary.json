@@ -170,5 +170,16 @@
       "total_cost_inr": 44586785.44
     }
   ],
-  "leakage_demo": null
+  "leakage_demo": {
+    "temporal": {
+      "roc_auc": 0.9044676348225404,
+      "pr_auc": 0.5194195608120009
+    },
+    "random": {
+      "roc_auc": 0.9374198073064635,
+      "pr_auc": 0.658960577143028
+    },
+    "pr_auc_inflation": 0.1395410163310271,
+    "roc_auc_inflation": 0.032952172483923015
+  }
 }

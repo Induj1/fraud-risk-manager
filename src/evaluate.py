@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 matplotlib.use("Agg")
+import matplotlib.patches as mpatches                              # noqa: E402
 import matplotlib.pyplot as plt                                    # noqa: E402
 from sklearn.metrics import (average_precision_score,              # noqa: E402
                              precision_recall_curve, roc_auc_score)
@@ -99,25 +100,60 @@ def chart_confusion(b: costs.CostBreakdown, out: dict) -> None:
 
 
 def chart_cost_vs_threshold(sweep, chosen_t, out: dict) -> None:
+    """
+    The single most important chart in the project.
+
+    It has to answer two questions at once: why not F1, and why the deployed
+    threshold does not sit at the visible cost minimum. The second needs the
+    capacity constraint drawn, otherwise the chart looks like we simply missed
+    the optimum.
+    """
     t = np.array([b.threshold for b in sweep])
     c = np.array([b.total_cost_inr for b in sweep])
     f1 = np.array([b.f1 for b in sweep])
+    br = np.array([b.block_rate for b in sweep])
     keep = t <= 1.0
-    t, c, f1 = t[keep], c[keep], f1[keep]
+    t, c, f1, br = t[keep], c[keep], f1[keep], br[keep]
 
-    fig, ax = plt.subplots(figsize=(6.4, 4.2))
-    ax.plot(t, c / 1e5, color=PALETTE["model"], lw=2, label="total cost")
+    fig, ax = plt.subplots(figsize=(7.0, 4.4))
+    ax.plot(t, c / 1e5, color=PALETTE["model"], lw=2, zorder=3, label="total cost")
+
+    # Everything left of here flags more traffic than the review team can take.
+    feasible = np.flatnonzero(br <= config.MAX_FLAG_RATE)
+    cap_patch = None
+    if feasible.size:
+        cap_t = float(t[feasible.min()])
+        ax.axvspan(t.min(), cap_t, color=PALETTE[AUTO_BLOCK], alpha=0.09, zorder=0)
+        # A proxy artist: axvspan's Polygon is not collected by the automatic
+        # legend, so the shaded band would otherwise go unexplained. Floating
+        # text inside the band is unreadable at this figure size and collides
+        # with the legend, which is why this is a legend entry instead.
+        cap_patch = mpatches.Patch(
+            color=PALETTE[AUTO_BLOCK], alpha=0.25,
+            label=f"exceeds review capacity (flags > {config.MAX_FLAG_RATE:.0%})")
+
     i_cost = int(np.argmin(c))
-    ax.axvline(chosen_t, color=PALETTE["accent"], lw=1.8,
-               label=f"DEPLOYED t={chosen_t:.3f} (chosen on validation)")
-    ax.plot(t[i_cost], c[i_cost] / 1e5, "v", ms=9, color=PALETTE["accent"])
+    ax.plot(t[i_cost], c[i_cost] / 1e5, "v", ms=9, color=PALETTE["baseline"], zorder=4,
+            label=f"unconstrained optimum t={t[i_cost]:.3f} "
+                  f"(flags {br[i_cost]:.0%} - unstaffable)")
+
+    b_dep = costs.cost_at_threshold(out["_y"], out["_p"], out["_amounts"], chosen_t)
+    ax.axvline(chosen_t, color=PALETTE["accent"], lw=2, zorder=4,
+               label=f"DEPLOYED t={chosen_t:.3f} -> {costs.inr(b_dep.total_cost_inr)} "
+                     f"(flags {b_dep.block_rate:.0%})")
+
     i_f1 = int(np.argmax(f1))
-    ax.axvline(t[i_f1], color=PALETTE[AUTO_BLOCK], ls="--", lw=1.6,
+    ax.axvline(t[i_f1], color=PALETTE[AUTO_BLOCK], ls="--", lw=1.6, zorder=4,
                label=f"F1-optimal t={t[i_f1]:.3f} -> {costs.inr(c[i_f1])}")
+
     ax.set_xlabel("Decision threshold")
     ax.set_ylabel("Total cost (Rs lakh)")
-    ax.set_title("Why cost, not F1: the two optima are in different places")
-    ax.legend(fontsize=7.5)
+    ax.set_title("Why cost, not F1 - and why the deployed threshold is not the minimum")
+    handles, labels = ax.get_legend_handles_labels()
+    if cap_patch is not None:
+        handles.append(cap_patch)
+        labels.append(cap_patch.get_label())
+    ax.legend(handles, labels, fontsize=7, loc="upper left")
     _save(fig, "cost_vs_threshold.png")
 
 
@@ -273,7 +309,7 @@ def main() -> None:
     p = scores["detector_score"].to_numpy()
     amounts = scores["amount_inr"].to_numpy()
     actions = scores["action"].to_numpy()
-    out = {"_amounts": amounts}
+    out = {"_amounts": amounts, "_y": y, "_p": p}
 
     deployed = costs.cost_at_threshold(y, p, amounts, threshold)
     sweep = costs.sweep_thresholds(y, p, amounts)
