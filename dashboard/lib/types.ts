@@ -112,6 +112,9 @@ export interface Health {
   decision_threshold: number | null;
   model_trained_at: string | null;
   data_source: string;
+  dataset?: string;
+  /** Multiplier applied to TransactionAmt to get INR (1.0 for synthetic). */
+  amount_to_inr?: number;
   audit_log_records: number;
   cost_model: { false_negative: string; false_positive_inr: number };
 }
@@ -141,6 +144,9 @@ export interface TransactionInput {
 
 export interface SampleTransactionResponse {
   kind: string;
+  /** The subset the form renders as editable inputs. */
   transaction: Record<string, string | number>;
+  /** Every field of the held-out row, so a scored sample matches the real one. */
+  full_transaction: Record<string, string | number>;
   note: string;
 }

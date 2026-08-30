@@ -65,6 +65,22 @@ async def lifespan(app: FastAPI):
     except Exception:
         STATE["test_df"] = None
 
+    # Precompute the risky/safe index pools ONCE. Reading the 177k-row
+    # test_scores.csv per request made /sample-transaction take seconds, which
+    # was slow enough that the dashboard's "load example" sometimes had not
+    # resolved before the user pressed score.
+    STATE["sample_pools"] = {}
+    scores_path = os.path.join(config.MODELS_DIR, "test_scores.csv")
+    if STATE["test_df"] is not None and os.path.exists(scores_path):
+        try:
+            scored = pd.read_csv(scores_path, usecols=["action"])
+            STATE["sample_pools"] = {
+                "risky": np.flatnonzero(scored["action"].to_numpy() == AUTO_BLOCK),
+                "safe": np.flatnonzero(scored["action"].to_numpy() == AUTO_ALLOW),
+            }
+        except Exception:
+            STATE["sample_pools"] = {}
+
     yield
     STATE.clear()
 
@@ -152,6 +168,9 @@ def health() -> dict:
         "model_trained_at": rep.get("generated_at"),
         "dataset": config.DATASET_NAME,
         "data_source": config.DATA_DIR,
+        # TransactionAmt is USD in the real IEEE-CIS data; the cost model is in
+        # rupees. The UI needs this to label its amount input honestly.
+        "amount_to_inr": config.AMOUNT_TO_INR,
         "audit_log_records": len(pipe.audit.read()) if pipe else 0,
         "cost_model": {
             "false_negative": "full transaction amount",
@@ -315,27 +334,41 @@ def sample_transaction(
     if test_df is None:
         raise HTTPException(503, "Test data is not available on this instance.")
 
-    scores_path = os.path.join(config.MODELS_DIR, "test_scores.csv")
-    if kind != "random" and os.path.exists(scores_path):
-        s = pd.read_csv(scores_path)
-        pool = s.index[s["action"] == (AUTO_BLOCK if kind == "risky" else AUTO_ALLOW)]
-        idx = int(np.random.choice(pool)) if len(pool) else int(np.random.randint(len(test_df)))
+    pool = STATE.get("sample_pools", {}).get(kind)
+    if pool is not None and len(pool):
+        idx = int(np.random.choice(pool))
     else:
         idx = int(np.random.randint(len(test_df)))
 
     row = test_df.iloc[idx]
-    fields = ["TransactionAmt", "TransactionDT", "ProductCD", "card1", "card2",
-              "card3", "card4", "card5", "card6", "addr1", "addr2", "dist1",
-              "P_emaildomain", "R_emaildomain", "DeviceType", "DeviceInfo",
-              "C1", "C2", "C13", "D1", "D2", "D15", "M1", "M4", "M6"]
-    out = {}
-    for f in fields:
-        if f in row.index and pd.notna(row[f]):
-            v = row[f]
-            out[f] = v.item() if hasattr(v, "item") else v
-    return {"kind": kind, "transaction": out,
-            "note": "Ground truth is deliberately not returned - the demo should "
-                    "show the decision being made, not the answer."}
+
+    # Return the FULL feature set, not a hand-picked subset. The form only
+    # exposes a handful of fields, but the model scores on 456 features - so a
+    # partial payload would score nothing like the transaction it came from,
+    # and "load a risky example" would produce a low-risk decision. The UI
+    # keeps the full row as hidden context and overlays the user's edits.
+    drop = {"isFraud", "TransactionID", "_has_identity"}
+    full: dict = {}
+    for col in test_df.columns:
+        if col in drop:
+            continue
+        v = row[col]
+        if pd.isna(v):
+            continue
+        full[col] = v.item() if hasattr(v, "item") else v
+
+    # The subset the form renders as editable inputs.
+    editable = ["TransactionAmt", "ProductCD", "card6", "P_emaildomain",
+                "R_emaildomain", "D1", "DeviceType", "DeviceInfo", "C1"]
+
+    return {
+        "kind": kind,
+        "transaction": {k: full[k] for k in editable if k in full},
+        "full_transaction": full,
+        "note": "Ground truth is deliberately not returned - the demo should "
+                "show the decision being made, not the answer. full_transaction "
+                "carries every field so the scored result matches the real row.",
+    }
 
 
 @app.get("/")

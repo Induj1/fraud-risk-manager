@@ -207,7 +207,11 @@ export default function Page() {
                         title="Risk evaluation"
                         subtitle="Evaluate a transaction using dual-model fraud analysis"
                       />
-                      <RiskEvaluationForm onResult={onScored} onError={setErr} />
+                      <RiskEvaluationForm
+                        onResult={onScored}
+                        onError={setErr}
+                        amountToInr={health?.amount_to_inr ?? 1}
+                      />
                     </section>
 
                     {selected && (

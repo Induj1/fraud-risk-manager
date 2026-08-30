@@ -95,6 +95,33 @@ def test_serving_path_matches_batch_path_exactly(raw):
         assert np.nansum(delta > 1e-5) == 0
 
 
+def test_serving_matches_batch_when_the_payload_omits_null_fields(raw):
+    """
+    Regression: a real API payload OMITS absent fields rather than sending
+    them as null. Counting missingness over `df.columns` therefore scored
+    n_missing = 0 for a sparse transaction that the batch path scored at 229 —
+    a genuine train/serve skew that the earlier parity test missed, because it
+    round-tripped a dict that still carried the NaN keys.
+    """
+    train, test, _ = temporal_split(raw, 0.7)
+    fe = FeatureEngineer().fit(train)
+    batch = fe.transform(test)
+
+    for i in (0, 11, 42):
+        row = test.iloc[i]
+        # exactly what FastAPI delivers: nulls dropped by exclude_none
+        payload = {k: v for k, v in row.to_dict().items()
+                   if pd.notna(v) and k != "isFraud"}
+        one = fe.transform_one(payload)
+
+        assert one["n_missing"].iloc[0] == batch["n_missing"].iloc[i], (
+            "missingness must be counted over the fitted column list, not over "
+            "whatever columns this payload happened to include"
+        )
+        delta = np.abs(one.to_numpy() - batch.iloc[[i]].to_numpy())
+        assert np.nansum(delta > 1e-4) == 0
+
+
 def test_missing_columns_do_not_crash_serving(raw):
     """A sparse API payload is normal; the model handles NaN natively."""
     train, _, _ = temporal_split(raw, 0.7)

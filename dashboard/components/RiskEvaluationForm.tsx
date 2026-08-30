@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { CreditCard, Loader2, MonitorSmartphone, ScanSearch, UserRound } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { getSample, scoreTransaction } from "@/lib/api";
 import type { AuditRecord, TransactionInput } from "@/lib/types";
 
@@ -34,8 +34,20 @@ const INITIAL: FormState = {
 /** Numeric fields must go over the wire as numbers, not strings. */
 const NUMERIC = new Set(["TransactionAmt", "D1", "C1", "addr1", "C13"]);
 
-function toPayload(f: FormState): TransactionInput {
-  const out: Record<string, string | number> = {};
+/**
+ * Merge the loaded sample's full field set with the user's visible edits.
+ *
+ * The model scores on 456 features but the form exposes nine. Sending only
+ * those nine would score nothing like the transaction the sample came from —
+ * "load a risky example" would return a low-risk decision, which would make
+ * the demo a lie. So the full row is carried as hidden context and the visible
+ * inputs are overlaid on top of it.
+ */
+function toPayload(
+  f: FormState,
+  base: Record<string, string | number> | null,
+): TransactionInput {
+  const out: Record<string, string | number> = base ? { ...base } : {};
   for (const [k, v] of Object.entries(f)) {
     if (v === "" || v === null) continue;
     out[k] = NUMERIC.has(k) ? Number(v) : v;
@@ -67,23 +79,42 @@ function Section({
 export function RiskEvaluationForm({
   onResult,
   onError,
+  amountToInr = 1,
 }: {
   onResult: (r: AuditRecord) => void;
   onError: (msg: string | null) => void;
+  /** >1 when the dataset stores amounts in a different currency (IEEE-CIS: USD). */
+  amountToInr?: number;
 }) {
   const [form, setForm] = useState<FormState>(INITIAL);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState<"risky" | "safe" | null>(null);
+  // Full field set of the last loaded sample; null when composing from scratch.
+  //
+  // Held in a REF, not state. The submit handler must see the loaded sample the
+  // instant it exists — reading it from state made the payload depend on a
+  // committed re-render, so a fast "load example → score" sequence
+  // intermittently posted only the nine visible fields and scored a completely
+  // different transaction from the one on screen. The ref is written
+  // synchronously; the state below exists only to re-render the caption.
+  const baseRef = useRef<Record<string, string | number> | null>(null);
+  const [baseLabel, setBaseLabel] = useState<string | null>(null);
 
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  function clearSample() {
+    baseRef.current = null;
+    setBaseLabel(null);
+    setForm(INITIAL);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     onError(null);
     try {
-      onResult(await scoreTransaction(toPayload(form)));
+      onResult(await scoreTransaction(toPayload(form, baseRef.current)));
     } catch (err) {
       onError(`Scoring failed: ${(err as Error).message}`);
     } finally {
@@ -96,16 +127,27 @@ export function RiskEvaluationForm({
     setLoading(kind);
     onError(null);
     try {
-      const { transaction: t } = await getSample(kind);
+      const { transaction: t, full_transaction: full } = await getSample(kind);
+      baseRef.current = full ?? null;          // synchronous: no render needed
+      setBaseLabel(kind);
       setForm((f) => {
         const next = { ...f };
+        // CLEAR any field the sample does not carry, rather than leaving the
+        // previous value in place. Keeping it would overlay a value the real
+        // transaction never had — e.g. a row with no DeviceInfo would silently
+        // inherit "rv:48.0" from the defaults and score differently from the
+        // transaction it claims to be. An empty string is skipped by
+        // toPayload(), so the field stays genuinely absent.
         (Object.keys(next) as (keyof FormState)[]).forEach((k) => {
-          if (t[k] !== undefined && t[k] !== null) {
-            next[k] =
-              k === "TransactionAmt"
-                ? String(Math.round(Number(t[k]) * 100) / 100)
-                : String(t[k]);
+          const v = t[k];
+          if (v === undefined || v === null) {
+            next[k] = "";
+            return;
           }
+          // No rounding: IEEE-CIS amounts carry three decimals, and the
+          // model derives amt_decimal / amt_cents features from them. Rounding
+          // 9.468 to 9.47 quietly scores a different transaction.
+          next[k] = String(v);
         });
         return next;
       });
@@ -120,20 +162,41 @@ export function RiskEvaluationForm({
     <form onSubmit={submit} className="panel-body">
       <Section icon={<CreditCard size={13} strokeWidth={2.2} />} title="Transaction details">
         <div className="field full">
-          <label htmlFor="amt">Amount</label>
+          {/* The real IEEE-CIS TransactionAmt is USD and is converted to rupees
+              server-side. Labelling this box "₹" would misstate what the user
+              typed by a factor of 85, so the native unit is shown with a live
+              conversion underneath. */}
+          <label htmlFor="amt">
+            Amount {amountToInr !== 1 ? "(USD, as stored in IEEE-CIS)" : "(INR)"}
+          </label>
           <div className="input-prefix">
-            <span aria-hidden="true">₹</span>
+            <span aria-hidden="true">{amountToInr !== 1 ? "$" : "₹"}</span>
             <input
               id="amt"
               type="number"
-              step="0.01"
+              // "any", not "0.01": IEEE-CIS amounts carry three decimals
+              // (51.643). With step="0.01" the browser's own validation
+              // silently refuses to submit the form - no request, no error,
+              // nothing on screen - which made "load example then score" look
+              // like a dead button for roughly half of all samples.
+              step="any"
               min="0"
               required
               inputMode="decimal"
               value={form.TransactionAmt}
               onChange={set("TransactionAmt")}
+              aria-describedby={amountToInr !== 1 ? "amt-conv" : undefined}
             />
           </div>
+          {amountToInr !== 1 && (
+            <p id="amt-conv" className="note" style={{ marginTop: 4 }}>
+              ≈ ₹
+              {(Number(form.TransactionAmt || 0) * amountToInr).toLocaleString("en-IN", {
+                maximumFractionDigits: 2,
+              })}{" "}
+              at the ×{amountToInr} rate the cost model uses
+            </p>
+          )}
         </div>
         <div className="field">
           <label htmlFor="prod">Product code</label>
@@ -226,9 +289,27 @@ export function RiskEvaluationForm({
             {loading === "safe" ? "Loading…" : "Load safe example"}
           </button>
         </div>
-        <p className="note" style={{ textAlign: "center", marginTop: 7 }}>
-          Examples are real held-out transactions. Ground truth is withheld.
-        </p>
+        {baseLabel ? (
+          <p className="note" style={{ textAlign: "center", marginTop: 7 }}>
+            Scoring a real held-out <strong>{baseLabel}</strong> transaction with all
+            456 features. Your edits above override its values.{" "}
+            <button
+              type="button"
+              onClick={clearSample}
+              style={{
+                background: "none", border: 0, color: "var(--accent)",
+                cursor: "pointer", font: "inherit", padding: 0,
+              }}
+            >
+              Compose from scratch instead
+            </button>
+          </p>
+        ) : (
+          <p className="note" style={{ textAlign: "center", marginTop: 7 }}>
+            Composing from scratch — only the fields above are sent, so the score
+            reflects a sparse transaction. Load an example for a full-feature one.
+          </p>
+        )}
       </div>
     </form>
   );

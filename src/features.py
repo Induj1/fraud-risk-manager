@@ -190,8 +190,20 @@ class FeatureEngineer:
             out["email_domains_match"] = np.int8(0)
 
         # Row-level missingness is itself predictive (thin / new identities).
-        model_cols = [c for c in df.columns if c not in EXCLUDE_ALWAYS and not c.startswith("_")]
-        out["n_missing"] = df[model_cols].isna().sum(axis=1).astype("float32")
+        #
+        # Counted over the FITTED column list, reindexed — not over whatever
+        # columns this particular frame happens to carry. A real API payload
+        # omits absent fields rather than sending them as null, so counting
+        # `df.columns` scored n_missing = 0 for a sparse transaction that the
+        # batch path scored at 229. That is a train/serve skew, and it is
+        # exactly the bug this shared module exists to prevent.
+        fitted_cols = self.numeric_cols + self.categorical_cols
+        if fitted_cols:
+            present = df.reindex(columns=fitted_cols)
+        else:                                   # during fit(), before discovery
+            present = df[[c for c in df.columns
+                          if c not in EXCLUDE_ALWAYS and not c.startswith("_")]]
+        out["n_missing"] = present.isna().sum(axis=1).astype("float32")
         out["has_identity"] = (
             df["_has_identity"] if "_has_identity" in df.columns else 0
         )
