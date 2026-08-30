@@ -56,8 +56,22 @@ def main() -> None:
                     help="reuse the existing dataset instead of regenerating")
     args = ap.parse_args()
 
+    # Which dataset will the pipeline actually use? config auto-detects the
+    # real IEEE-CIS download when present. Regenerating synthetic data in that
+    # case would be pure confusion: the file would be written and then ignored.
+    from src import config
+
+    print(f"dataset: {config.DATASET_NAME}")
+    print(f"  path : {config.DATA_DIR}")
+    print(f"  INR  : TransactionAmt x {config.AMOUNT_TO_INR}")
+
     stages = list(STAGES)
-    if args.skip_data:
+    using_real = config.DATA_DIR == config.IEEE_DIR
+
+    if using_real or args.skip_data:
+        if using_real and not args.skip_data:
+            print("\n  Real IEEE-CIS data detected — skipping synthetic generation.")
+            print("  (Force synthetic with FRM_DATA_DIR=data/synthetic)")
         stages = stages[1:]
     elif args.fast:
         stages[0] = (stages[0][0] + " (40k rows)",
