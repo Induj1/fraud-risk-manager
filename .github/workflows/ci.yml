@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  python:
+    name: Pipeline · Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+
+      - name: Unit tests
+        run: pytest -q
+
+      # The full pipeline is exercised end to end on generated data, so CI
+      # proves the documented run order actually works from a clean checkout.
+      - name: Generate synthetic dataset
+        run: python data/generate_synthetic_data.py --rows 40000
+
+      - name: Train detector (asserts savings > 0 and P/R in range)
+        run: python -m src.train_detector
+
+      - name: Train verifier (asserts bucket calibration)
+        run: python -m src.verifier
+
+      - name: SHAP explanations (asserts additivity)
+        run: python -m src.explain
+
+      - name: Pipeline (asserts all 3 actions + hash chain)
+        run: python -m src.pipeline
+
+      - name: Evaluate (charts, robustness, sensitivity)
+        run: python -m src.evaluate
+
+      - name: Smoke-test the API
+        run: |
+          python -m uvicorn api:app --port 8000 &
+          for i in $(seq 1 45); do
+            curl -sf http://127.0.0.1:8000/health >/dev/null && break
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:8000/health | tee /dev/stderr | grep -q '"status":"ok"'
+          curl -sf -X POST http://127.0.0.1:8000/score \
+            -H 'Content-Type: application/json' \
+            -d '{"TransactionAmt": 48500, "P_emaildomain": "temp-mail.org", "C1": 14}' \
+            | tee /dev/stderr | grep -qE 'AUTO_BLOCK|ESCALATE_TO_REVIEW|AUTO_ALLOW'
+          curl -sf http://127.0.0.1:8000/audit-log/verify | tee /dev/stderr | grep -q '"valid":true'
+
+      - name: Upload evaluation artefacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evaluation-${{ matrix.python-version }}
+          path: |
+            outputs/*.png
+            outputs/*.json
+            models/*.json
+          if-no-files-found: warn
+
+  dashboard:
+    name: Dashboard · typecheck & build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Production build
+        run: npm run build

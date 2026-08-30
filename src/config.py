@@ -17,15 +17,37 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # >>> THE ONE LINE TO CHANGE <<<
 # Synthetic:  os.path.join(ROOT, "data", "synthetic")
 # Real Kaggle IEEE-CIS: os.path.join(ROOT, "data", "ieee")
-DATA_DIR = os.environ.get("FRM_DATA_DIR", os.path.join(ROOT, "data", "synthetic"))
-
 TRANSACTION_FILE = "train_transaction.csv"
 IDENTITY_FILE = "train_identity.csv"
 
-# The synthetic generator emits INR directly, so 1.0.
-# For the real IEEE-CIS data (USD amounts), set this to a USD->INR rate
-# (e.g. 85.0) so the rupee cost model below stays meaningful.
-AMOUNT_TO_INR = float(os.environ.get("FRM_AMOUNT_TO_INR", "1.0"))
+SYNTHETIC_DIR = os.path.join(ROOT, "data", "synthetic")
+IEEE_DIR = os.path.join(ROOT, "data", "ieee")
+
+
+def _default_data_dir() -> str:
+    """
+    Prefer the real IEEE-CIS data when it has been downloaded, else fall back
+    to the synthetic generator.
+
+    This is what makes the repo work on a clean clone (no Kaggle account
+    needed) while automatically using the real thing once it is present.
+    Every report records which dataset produced it, so the numbers are never
+    ambiguous about their source.
+    """
+    real = os.path.join(IEEE_DIR, TRANSACTION_FILE)
+    return IEEE_DIR if os.path.exists(real) else SYNTHETIC_DIR
+
+
+DATA_DIR = os.environ.get("FRM_DATA_DIR") or _default_data_dir()
+
+# The synthetic generator emits INR directly, so 1.0. The real IEEE-CIS
+# TransactionAmt is USD, so it is converted to keep the rupee cost model
+# meaningful. Override with FRM_AMOUNT_TO_INR.
+_DEFAULT_RATE = 85.0 if DATA_DIR == IEEE_DIR else 1.0
+AMOUNT_TO_INR = float(os.environ.get("FRM_AMOUNT_TO_INR", _DEFAULT_RATE))
+
+# Human-readable label for reports and the dashboard.
+DATASET_NAME = "IEEE-CIS (real)" if DATA_DIR == IEEE_DIR else "synthetic"
 
 MODELS_DIR = os.path.join(ROOT, "models")
 OUTPUTS_DIR = os.path.join(ROOT, "outputs")

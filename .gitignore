@@ -13,3 +13,4 @@ dashboard/.next/
 .DS_Store
 dashboard/tsconfig.tsbuildinfo
 dashboard/next-env.d.ts
+data/ieee/*.zip

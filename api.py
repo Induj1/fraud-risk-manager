@@ -150,6 +150,7 @@ def health() -> dict:
         },
         "decision_threshold": getattr(pipe, "threshold", None),
         "model_trained_at": rep.get("generated_at"),
+        "dataset": config.DATASET_NAME,
         "data_source": config.DATA_DIR,
         "audit_log_records": len(pipe.audit.read()) if pipe else 0,
         "cost_model": {

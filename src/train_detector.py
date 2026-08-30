@@ -71,7 +71,8 @@ def train(train_fraction: float = config.TRAIN_FRACTION, quiet: bool = False) ->
     df = load_raw()
     train_df, test_df, split_dt = temporal_split(df, train_fraction)
 
-    print(f"  dataset            : {len(df):,} transactions from {config.DATA_DIR}")
+    print(f"  dataset            : {config.DATASET_NAME} | {len(df):,} transactions")
+    print(f"                       {config.DATA_DIR}")
     print(f"  SPLIT              : TEMPORAL (never random) at TransactionDT={split_dt:,}")
     print(f"    train            : {len(train_df):,} rows | fraud {train_df.isFraud.mean():.3%}")
     print(f"    test  (held out) : {len(test_df):,} rows | fraud {test_df.isFraud.mean():.3%}")
@@ -181,7 +182,9 @@ def train(train_fraction: float = config.TRAIN_FRACTION, quiet: bool = False) ->
 
     report = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "dataset": config.DATASET_NAME,
         "data_dir": config.DATA_DIR,
+        "amount_to_inr": config.AMOUNT_TO_INR,
         "split": {
             "method": "temporal",
             "train_fraction": train_fraction,

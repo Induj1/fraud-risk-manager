@@ -328,7 +328,9 @@ def main() -> None:
 
     summary = {
         "dataset": {
+            "name": config.DATASET_NAME,
             "source": config.DATA_DIR,
+            "amount_to_inr": config.AMOUNT_TO_INR,
             "n_total": int(len(df)), "n_train": int(len(train_df)), "n_test": int(len(test_df)),
             "test_fraud_rate": float(y.mean()),
             "test_fraud_exposure_inr": float(amounts[y == 1].sum()),
