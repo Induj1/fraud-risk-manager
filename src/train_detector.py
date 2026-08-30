@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 
 import joblib
@@ -193,7 +194,7 @@ def train(train_fraction: float = config.TRAIN_FRACTION, quiet: bool = False) ->
     report = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "dataset": config.DATASET_NAME,
-        "data_dir": config.DATA_DIR,
+        "data_dir": os.path.relpath(config.DATA_DIR, config.ROOT).replace("\\", "/"),
         "amount_to_inr": config.AMOUNT_TO_INR,
         "split": {
             "method": "temporal",

@@ -365,7 +365,9 @@ def main() -> None:
     summary = {
         "dataset": {
             "name": config.DATASET_NAME,
-            "source": config.DATA_DIR,
+            # Repo-relative: an absolute path bakes the developer's home
+            # directory (and username) into a file that ships publicly.
+            "source": os.path.relpath(config.DATA_DIR, config.ROOT).replace("\\", "/"),
             "amount_to_inr": config.AMOUNT_TO_INR,
             "n_total": int(len(df)), "n_train": int(len(train_df)), "n_test": int(len(test_df)),
             "test_fraud_rate": float(y.mean()),

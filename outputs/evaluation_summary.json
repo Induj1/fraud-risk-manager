@@ -1,7 +1,7 @@
 {
   "dataset": {
     "name": "IEEE-CIS (real)",
-    "source": "C:\\Users\\induj\\Downloads\\razorpay\\fraud-risk-manager\\data\\ieee",
+    "source": "data/ieee",
     "amount_to_inr": 85.0,
     "n_total": 590540,
     "n_train": 413378,
